@@ -1,0 +1,43 @@
+
+name: Build AirportQCA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-26-intel
+
+    steps:
+      - name: Download source code
+        uses: actions/checkout@v4
+
+      - name: Check macOS build tools
+        run: |
+          xcodebuild -version
+          xcrun --show-sdk-path
+          xxd -h || true
+
+      - name: Compile AirportQCA
+        run: |
+          make -C kext -j4 \
+            BUILD_DIR=../build/contribution-v18 \
+            QCA_SCAN_TEST=ath10k-join airport
+
+      - name: Check kext
+        run: |
+          plutil -lint build/contribution-v18/AirportQCA.kext/Contents/Info.plist
+          dwarfdump --uuid build/contribution-v18/AirportQCA.kext/Contents/MacOS/AirportQCA
+          shasum -a 256 build/contribution-v18/AirportQCA.kext/Contents/MacOS/AirportQCA
+
+      - name: Validate ABI
+        run: |
+          PYTHONDONTWRITEBYTECODE=1 python3 tools/kextabi/validate.py \
+            build/contribution-v18/AirportQCA.kext/Contents/MacOS/AirportQCA
+
+      - name: Upload compiled kext
+        uses: actions/upload-artifact@v4
+        with:
+          name: AirportQCA-kext
+          path: build/contribution-v18/AirportQCA.kext
+          if-no-files-found: error
